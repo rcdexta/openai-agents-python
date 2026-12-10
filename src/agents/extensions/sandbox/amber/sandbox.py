@@ -27,8 +27,8 @@ instead.
 
 This backend intentionally supports a narrow lifecycle. Sessions delete their box on shutdown and
 resume by reattaching to the same box when it still exists, or by creating a replacement box and
-restoring the workspace from the session snapshot. It has no PTY, exposed-port, mount, or native
-snapshot support.
+restoring the workspace from the session snapshot. It has no PTY, exposed-port, mount, native
+snapshot, or manifest user and group support.
 """
 
 from __future__ import annotations
@@ -178,11 +178,20 @@ def _resolve_manifest_root(manifest: Manifest | None) -> Manifest:
     return manifest
 
 
-def _reject_mount_entries(manifest: Manifest) -> None:
+def _reject_unsupported_manifest(manifest: Manifest) -> None:
+    """Reject manifest features Amber cannot provide before any box is created."""
     if manifest.mount_targets():
         raise MountConfigError(
             message="Amber sandboxes do not support manifest mounts",
             context={"backend": "amber"},
+        )
+    # Creating accounts needs root, and Amber runs every command as an unprivileged user.
+    if manifest.users or manifest.groups:
+        raise ConfigurationError(
+            message="Amber sandboxes do not support manifest users or groups",
+            error_code=ErrorCode.SANDBOX_CONFIG_INVALID,
+            op="start",
+            context={"backend": "amber", "reason": "manifest_accounts_unsupported"},
         )
 
 
@@ -219,6 +228,10 @@ class AmberSandboxClientOptions(BaseSandboxClientOptions):
     Amber's default network mode (no public internet egress), no extra allowed hosts, the size's
     template, and the SDK's default lease. Set `network` to `"none"`, `"trusted"`, or `"public"`
     to choose a mode explicitly.
+
+    `ttl_seconds` is the box's lease: Amber deletes the box that many seconds after it is created
+    (3600 seconds by default). This client never renews the lease, so set it longer than the
+    longest run, including any resume, that should keep the same box.
     """
 
     type: Literal["amber"] = "amber"
@@ -622,7 +635,7 @@ class AmberSandboxClient(BaseSandboxClient[AmberSandboxClientOptions]):
     ) -> SandboxSession:
         manifest = _resolve_manifest_root(manifest)
         self._validate_manifest_for_create(manifest)
-        _reject_mount_entries(manifest)
+        _reject_unsupported_manifest(manifest)
         session_id = uuid.uuid4()
         snapshot_instance = resolve_snapshot(snapshot, str(session_id))
 
@@ -682,7 +695,7 @@ class AmberSandboxClient(BaseSandboxClient[AmberSandboxClientOptions]):
         if not isinstance(state, AmberSandboxSessionState):
             raise TypeError("AmberSandboxClient.resume expects an AmberSandboxSessionState")
         state.assert_path_grants_rebound()
-        _reject_mount_entries(state.manifest)
+        _reject_unsupported_manifest(state.manifest)
 
         box: Any = None
         not_found_types = _amber_exception_types("AmberNotFoundError")
@@ -693,23 +706,36 @@ class AmberSandboxClient(BaseSandboxClient[AmberSandboxClientOptions]):
             # a transient error cannot leave the original box running beside a replacement.
             if not (not_found_types and isinstance(e, not_found_types)):
                 raise
-        reconnected = box is not None and _box_is_live(box)
-        if not reconnected:
-            box = await self._amber.create(
-                **_create_kwargs(
-                    size=state.size,
-                    network=state.network,
-                    allow_hosts=state.allow_hosts,
-                    template=state.template,
-                    ttl_seconds=state.ttl_seconds,
-                )
-            )
-            state.box_id = box.id
-            state.workspace_root_ready = False
+        if box is not None and _box_is_live(box):
+            inner = AmberSandboxSession.from_state(state, sandbox=box)
+            inner._set_start_state_preserved(True, system=True)
+            return self._wrap_session(inner, instrumentation=self._instrumentation)
 
-        inner = AmberSandboxSession.from_state(state, sandbox=box)
-        inner._set_start_state_preserved(reconnected, system=reconnected)
-        return self._wrap_session(inner, instrumentation=self._instrumentation)
+        replacement = await self._amber.create(
+            **_create_kwargs(
+                size=state.size,
+                network=state.network,
+                allow_hosts=state.allow_hosts,
+                template=state.template,
+                ttl_seconds=state.ttl_seconds,
+            )
+        )
+        previous = (state.box_id, state.workspace_root_ready)
+        try:
+            state.box_id = replacement.id
+            state.workspace_root_ready = False
+            inner = AmberSandboxSession.from_state(state, sandbox=replacement)
+            inner._set_start_state_preserved(False, system=False)
+            return self._wrap_session(inner, instrumentation=self._instrumentation)
+        except Exception:
+            # Nothing owns the replacement box yet, so delete it and leave the caller's state as
+            # it was.
+            state.box_id, state.workspace_root_ready = previous
+            try:
+                await replacement.delete()
+            except Exception:
+                pass
+            raise
 
     def deserialize_session_state(self, payload: dict[str, object]) -> SandboxSessionState:
         return self._deserialize_session_state_payload(payload, AmberSandboxSessionState)

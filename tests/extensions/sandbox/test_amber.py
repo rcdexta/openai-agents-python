@@ -33,7 +33,7 @@ from agents.extensions.sandbox import (
     AmberSandboxSessionState,
 )
 from agents.run import RunConfig
-from agents.sandbox import Manifest, SandboxAgent, SandboxRunConfig
+from agents.sandbox import Group, Manifest, SandboxAgent, SandboxRunConfig, User
 from agents.sandbox.entries import (
     File,
     InContainerMountStrategy,
@@ -706,6 +706,29 @@ async def test_running_is_false_once_the_box_is_gone(fake_amber: _FakeAmber) -> 
 
 
 @pytest.mark.asyncio
+async def test_resume_deletes_the_replacement_box_when_session_setup_fails(
+    fake_amber: _FakeAmber, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = _client()
+    session = await client.create(options=AmberSandboxClientOptions())
+    await session.start()
+    await session.aclose()
+    state = client.deserialize_session_state(client.serialize_session_state(session.state))
+
+    def fail_to_wrap(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("session setup failed")
+
+    monkeypatch.setattr(client, "_wrap_session", fail_to_wrap)
+
+    with pytest.raises(RuntimeError, match="session setup failed"):
+        await client.resume(state)
+
+    assert fake_amber.delete_calls == ["box-1", "box-2"]
+    assert fake_amber.boxes["box-2"].info.state == "deleted"
+    assert (state.box_id, state.workspace_root_ready) == ("box-1", True)
+
+
+@pytest.mark.asyncio
 async def test_cleanup_deletes_the_box_exactly_once(fake_amber: _FakeAmber) -> None:
     client = _client()
     session = await client.create(options=AmberSandboxClientOptions())
@@ -753,6 +776,24 @@ async def test_mount_entries_are_rejected_before_a_box_is_created(
     )
 
     with pytest.raises(MountConfigError):
+        await _client().create(options=AmberSandboxClientOptions(), manifest=manifest)
+
+    assert fake_amber.create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        Manifest(users=[User(name="alice")]),
+        Manifest(groups=[Group(name="builders", users=[User(name="alice")])]),
+    ],
+    ids=["users", "groups"],
+)
+async def test_manifest_accounts_are_rejected_before_a_box_is_created(
+    fake_amber: _FakeAmber, manifest: Manifest
+) -> None:
+    with pytest.raises(ConfigurationError, match="users or groups"):
         await _client().create(options=AmberSandboxClientOptions(), manifest=manifest)
 
     assert fake_amber.create_calls == []
