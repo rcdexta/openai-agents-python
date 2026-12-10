@@ -309,6 +309,15 @@ def test_core_sandbox_public_export_surface_is_stable() -> None:
                 "VercelSandboxSessionState",
             },
         ),
+        (
+            "agents.extensions.sandbox.amber",
+            {
+                "AmberSandboxClient",
+                "AmberSandboxClientOptions",
+                "AmberSandboxSession",
+                "AmberSandboxSessionState",
+            },
+        ),
     ],
 )
 def test_extension_sandbox_package_export_surfaces_are_stable(
@@ -469,6 +478,11 @@ def test_optional_sandbox_dataclass_constructor_field_order_is_stable(
                 "network_policy",
                 "allow_s3_credential_exposure",
             ),
+        ),
+        (
+            "agents.extensions.sandbox.amber",
+            "AmberSandboxClientOptions",
+            ("size", "network", "allow_hosts", "template", "ttl_seconds"),
         ),
     ],
 )
@@ -683,6 +697,26 @@ def test_optional_sandbox_client_options_positional_field_order_is_stable(
                 "sandbox_name",
             ),
         ),
+        (
+            "agents.extensions.sandbox.amber",
+            "AmberSandboxSessionState",
+            (
+                "type",
+                "session_id",
+                "snapshot",
+                "manifest",
+                "exposed_ports",
+                "snapshot_fingerprint",
+                "snapshot_fingerprint_version",
+                "workspace_root_ready",
+                "box_id",
+                "size",
+                "network",
+                "allow_hosts",
+                "template",
+                "ttl_seconds",
+            ),
+        ),
     ],
 )
 def test_sandbox_session_state_field_order_is_stable(
@@ -723,6 +757,7 @@ def test_sandbox_session_state_field_order_is_stable(
         ),
         ("agents.extensions.sandbox.daytona", "DaytonaSandboxClientOptions", (), "daytona"),
         ("agents.extensions.sandbox.vercel", "VercelSandboxClientOptions", (), "vercel"),
+        ("agents.extensions.sandbox.amber", "AmberSandboxClientOptions", (), "amber"),
     ],
 )
 def test_optional_sandbox_client_options_json_round_trip_preserves_type(
@@ -782,6 +817,11 @@ def test_optional_sandbox_client_options_json_round_trip_preserves_type(
             "agents.extensions.sandbox.vercel",
             "VercelSandboxSessionState",
             {"sandbox_id": "sandbox-123"},
+        ),
+        (
+            "agents.extensions.sandbox.amber",
+            "AmberSandboxSessionState",
+            {"box_id": "box-123"},
         ),
     ],
 )

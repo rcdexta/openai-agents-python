@@ -87,6 +87,18 @@ try:
 except Exception:  # pragma: no cover
     _HAS_VERCEL = False
 
+try:
+    from .amber import (
+        AmberSandboxClient as AmberSandboxClient,
+        AmberSandboxClientOptions as AmberSandboxClientOptions,
+        AmberSandboxSession as AmberSandboxSession,
+        AmberSandboxSessionState as AmberSandboxSessionState,
+    )
+
+    _HAS_AMBER = True
+except Exception:  # pragma: no cover
+    _HAS_AMBER = False
+
 __all__: list[str] = []
 
 if _HAS_E2B:
@@ -163,5 +175,15 @@ if _HAS_VERCEL:
             "VercelSandboxClientOptions",
             "VercelSandboxSession",
             "VercelSandboxSessionState",
+        ]
+    )
+
+if _HAS_AMBER:
+    __all__.extend(
+        [
+            "AmberSandboxClient",
+            "AmberSandboxClientOptions",
+            "AmberSandboxSession",
+            "AmberSandboxSessionState",
         ]
     )
