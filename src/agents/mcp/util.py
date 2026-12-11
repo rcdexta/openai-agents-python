@@ -7,6 +7,7 @@ import inspect
 import json
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Protocol, Union
@@ -50,6 +51,24 @@ if TYPE_CHECKING:
 
     from ..agent import AgentBase
     from .server import MCPServer
+
+
+# Keep the filter decision local across public invocation overrides.
+_filtered_mcp_tool: ContextVar[tuple[MCPServer, MCPTool] | None] = ContextVar(
+    "_filtered_mcp_tool", default=None
+)
+
+
+def _filtered_tool_snapshot(server: MCPServer, tool: MCPTool) -> MCPTool | None:
+    from .server import MCPServerStreamableHttp
+
+    if (
+        isinstance(server, MCPServerStreamableHttp)
+        and server._renew_expired_session
+        and callable(server.tool_filter)
+    ):
+        return tool.model_copy(deep=True)
+    return None
 
 
 _MCP_FUNCTION_TOOL_NAME_MAX_LENGTH = 64
@@ -530,6 +549,7 @@ class MCPUtil:
         """
         from ._compat import tool_input_schema
 
+        invocation_tool = _filtered_tool_snapshot(server, tool) or tool
         tool_public_name = tool_name_override or tool.name
         static_meta = cls._extract_static_meta(tool)
         defaults = _DiscoveredToolMeta(static_meta) if static_meta is not None else None
@@ -537,7 +557,7 @@ class MCPUtil:
         async def invoke_func_impl(context: ToolContext[Any], input_json: str) -> ToolOutput:
             return await cls.invoke_mcp_tool(
                 server,
-                tool,
+                invocation_tool,
                 context,
                 input_json,
                 tool_display_name=tool_public_name,
@@ -739,14 +759,19 @@ class MCPUtil:
         else:
             logger.debug("Invoking MCP tool %s with input %s", tool_name_for_display, input_json)
 
+        filtered = _filtered_tool_snapshot(server, tool)
         try:
             resolved_meta = await cls._resolve_meta(server, context, tool.name, json_data)
             merged_meta = cls._merge_mcp_meta(resolved_meta, meta)
-            call_task = asyncio.create_task(
-                server.call_tool(tool.name, json_data)
-                if merged_meta is None
-                else server.call_tool(tool.name, json_data, meta=merged_meta)
-            )
+            token = _filtered_mcp_tool.set((server, filtered) if filtered is not None else None)
+            try:
+                call_task = asyncio.create_task(
+                    server.call_tool(tool.name, json_data)
+                    if merged_meta is None
+                    else server.call_tool(tool.name, json_data, meta=merged_meta)
+                )
+            finally:
+                _filtered_mcp_tool.reset(token)
             try:
                 done, _ = await asyncio.wait({call_task}, return_when=asyncio.FIRST_COMPLETED)
                 finished_task = done.pop()
