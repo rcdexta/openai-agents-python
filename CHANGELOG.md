@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.27.1](https://github.com/openai/openai-agents-python/compare/v0.27.0...v0.27.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* avoid repeated traversal during nested approval lookup ([#6638](https://github.com/openai/openai-agents-python/issues/6638)) ([bb4ab60](https://github.com/openai/openai-agents-python/commit/bb4ab60ede81550084c471cc9e7eefe97d341d36))
+* **ci:** pin the Python release build dependencies ([#6646](https://github.com/openai/openai-agents-python/issues/6646)) ([e246900](https://github.com/openai/openai-agents-python/commit/e2469004f6e722659fe7c315eadd5d690efaa2e7))
+* **examples:** limit incoming SIP webhook bodies before verification ([#6639](https://github.com/openai/openai-agents-python/issues/6639)) ([750c23c](https://github.com/openai/openai-agents-python/commit/750c23c8442c3f974136137ed9c5fa293c2b1eed))
+* **logging:** keep redaction enabled for unrecognized settings ([#6633](https://github.com/openai/openai-agents-python/issues/6633)) ([364f914](https://github.com/openai/openai-agents-python/commit/364f9143e2471b01fd3e25703ac069a334de8ce5))
+* **mcp:** keep hosted tool configuration out of saved approvals ([#6634](https://github.com/openai/openai-agents-python/issues/6634)) ([031a0ad](https://github.com/openai/openai-agents-python/commit/031a0ad456a6ddbe2fd022131bd76f4476eaa5b4))
+* **realtime:** redact and limit item IDs in debug logs ([#6636](https://github.com/openai/openai-agents-python/issues/6636)) ([395ed82](https://github.com/openai/openai-agents-python/commit/395ed82612275deedf48fd6c838abb0029e461e4))
+* **realtime:** suppress WebSocket debug data for Realtime and SIP ([#6635](https://github.com/openai/openai-agents-python/issues/6635)) ([9b04f31](https://github.com/openai/openai-agents-python/commit/9b04f31e0d41489eef47434ad6449d7147178d05))
+* remove temporary WebSocket handshake data from error tracebacks ([#6647](https://github.com/openai/openai-agents-python/issues/6647)) ([2097fa5](https://github.com/openai/openai-agents-python/commit/2097fa54c130a44a57e508289185424e2c27efe3))
+* **streaming:** Let cleanup finish after repeated cancellation ([#6644](https://github.com/openai/openai-agents-python/issues/6644)) ([31ce7cc](https://github.com/openai/openai-agents-python/commit/31ce7cca873136b501daf02c9e6742076e71fd35))
+* **voice:** Finish silent turns before starting the next transcript ([#6645](https://github.com/openai/openai-agents-python/issues/6645)) ([c03620e](https://github.com/openai/openai-agents-python/commit/c03620e1db9614118d2bc23f1ab53bc22e241d29))
+
 ## [0.27.0](https://github.com/openai/openai-agents-python/compare/v0.26.2...v0.27.0) (2026-12-09)
 
 
